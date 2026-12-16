@@ -42,7 +42,6 @@ API = f"{API_BASE}/api/v1"
 
 st.set_page_config(
     page_title="CheXSpark — Chẩn đoán CXR",
-    page_icon="🩻",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -96,7 +95,7 @@ def _img(b64: str | None):
 # --------------------------------------------------------------------------- #
 # Sidebar — trạng thái service + model
 # --------------------------------------------------------------------------- #
-st.sidebar.title("CheXSpark 🩻")
+st.sidebar.title("CheXSpark")
 st.sidebar.caption("Phát hiện đa bệnh lý lồng ngực từ X-quang ngực thẳng")
 
 health = _health()

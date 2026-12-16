@@ -45,6 +45,11 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+# Ẩn hình người chạy của Streamlit cạnh chữ "Running..." (giữ chữ + nút Stop)
+st.markdown(
+    '<style>[data-testid="stStatusWidget"] img {display: none;}</style>',
+    unsafe_allow_html=True,
+)
 
 
 # --------------------------------------------------------------------------- #

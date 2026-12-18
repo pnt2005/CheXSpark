@@ -42,9 +42,13 @@ API = f"{API_BASE}/api/v1"
 
 st.set_page_config(
     page_title="CheXSpark — Chẩn đoán CXR",
-    page_icon="🩻",
     layout="wide",
     initial_sidebar_state="expanded",
+)
+# Ẩn hình người chạy của Streamlit cạnh chữ "Running..." (giữ chữ + nút Stop)
+st.markdown(
+    '<style>[data-testid="stStatusWidget"] img {display: none;}</style>',
+    unsafe_allow_html=True,
 )
 
 
@@ -96,7 +100,7 @@ def _img(b64: str | None):
 # --------------------------------------------------------------------------- #
 # Sidebar — trạng thái service + model
 # --------------------------------------------------------------------------- #
-st.sidebar.title("CheXSpark 🩻")
+st.sidebar.title("CheXSpark")
 st.sidebar.caption("Phát hiện đa bệnh lý lồng ngực từ X-quang ngực thẳng")
 
 health = _health()

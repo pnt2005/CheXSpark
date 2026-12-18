@@ -35,6 +35,10 @@ Usage:
         --no-aug --no-tta --mask-input masked
     python scripts/kaggle/train_on_kaggle.py --stage 2 --mask-input none --no-aug
 
+    # So sánh backbone Stage-2 trên dev 2k (kernel/checkpoint riêng, không đè production)
+    python scripts/kaggle/train_on_kaggle.py --stage 2 --arch resnet50 \
+        --masks-dataset pnt2005/chexspark-masks-224
+
     # Train Stage-1 full 112k (GT từ mask pack, không decode RLE) + đăng ký MLflow
     python scripts/kaggle/train_on_kaggle.py --stage 1 \
         --dataset-slug chexspark-stage2-nih-112k \
@@ -109,7 +113,8 @@ STAGES = {
         "metrics": "stage2_metrics.json",
         "checkpoint": "best_stage2_densenet121.pth",
         "last_checkpoint": "last_stage2_densenet121.pth",
-        "patch": {"EPOCHS": "8", "BATCH_SIZE": "32", "LR": "1e-4", "NUM_WORKERS": "4",
+        "patch": {"ARCH": "'densenet121'",
+                  "EPOCHS": "8", "BATCH_SIZE": "32", "LR": "1e-4", "NUM_WORKERS": "4",
                   "MASK_INPUT": "'3ch'", "MASK_MODE": "'lungs_heart'",
                   "AUG": "True", "TTA": "True", "CALIBRATE": "True"},
         "register": "register_stage2_model",
@@ -225,7 +230,8 @@ def build_kernel_dir(stage: int, cfg: dict, username: str, dataset_slug: str,
     resume_ref = overrides.get("resume_from")
 
     kernel_id = f"{username}/{slug}"
-    build_dir = ROOT / "data/kaggle/kernels" / f"stage{stage}"
+    build_subdir = overrides.get("build_subdir") or f"stage{stage}"
+    build_dir = ROOT / "data/kaggle/kernels" / build_subdir
     nb_out = build_dir / cfg["notebook"].name
 
     values = dict(cfg["patch"])
@@ -462,6 +468,9 @@ def main() -> None:
     ap.add_argument("--image-dataset", default=IMAGE_DATASET,
                     help="dataset ảnh 224×224 (mặc định mirror NIH của khanfashee)")
     ap.add_argument("--kernel-slug", default=None, help="đổi slug kernel (mặc định theo stage)")
+    ap.add_argument("--arch", choices=("densenet121", "resnet50"), default=None,
+                    help="stage 2: backbone (mặc định densenet121). resnet50 tự đổi kernel "
+                         "slug/title/checkpoint để không ghi đè model production")
     ap.add_argument("--epochs", default=None)
     ap.add_argument("--base", default=None, help="số kênh tầng đầu U-Net (stage 1)")
     ap.add_argument("--batch-size", default=None)
@@ -495,7 +504,15 @@ def main() -> None:
     ap.add_argument("--alias", default="production")
     args = ap.parse_args()
 
-    cfg = STAGES[args.stage]
+    cfg = dict(STAGES[args.stage])
+    cfg["patch"] = dict(cfg["patch"])
+    if args.stage == 2 and args.arch and args.arch != "densenet121":
+        # Kernel riêng cho backbone thay thế: không ghi đè model/kernel DenseNet121.
+        cfg["patch"]["ARCH"] = f"'{args.arch}'"
+        cfg["kernel_slug"] = f"chexspark-stage2-{args.arch}"
+        cfg["title"] = f"CheXSpark Stage2 {args.arch.capitalize()}"
+        cfg["checkpoint"] = f"best_stage2_{args.arch}.pth"
+        cfg["last_checkpoint"] = f"last_stage2_{args.arch}.pth"
     kaggle = kaggle_bin()
 
     if args.check:
@@ -550,6 +567,8 @@ def main() -> None:
         "image_dataset": args.image_dataset, "kernel_slug": args.kernel_slug,
         "gpu": args.gpu, "resume_from": resume_ref, "masks_dataset": masks_ref,
     }
+    if args.stage == 2 and args.arch and args.arch != "densenet121":
+        overrides["build_subdir"] = f"stage{args.stage}-{args.arch}"
     build_dir = build_kernel_dir(args.stage, cfg, username, args.dataset_slug, overrides)
     kernel_id = f"{username}/{(args.kernel_slug or cfg['kernel_slug'])}"
 
@@ -585,7 +604,10 @@ def main() -> None:
                                          poll=args.poll, wait_timeout=args.wait_timeout,
                                          no_wait=args.no_wait)
 
-    out_dir = args.output_dir or (ROOT / "data/kaggle/output" / f"stage{args.stage}")
+    default_out = f"stage{args.stage}"
+    if args.stage == 2 and args.arch and args.arch != "densenet121":
+        default_out = f"{default_out}-{args.arch}"
+    out_dir = args.output_dir or (ROOT / "data/kaggle/output" / default_out)
     if status == "queued":
         # --no-wait: đã push và chủ động không chờ -> thoát mã 0 để task
         # orchestration coi là xong; khâu chờ/tải/đăng ký do task khác (--wait-only).
